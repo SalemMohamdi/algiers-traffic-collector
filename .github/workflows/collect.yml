@@ -15,10 +15,25 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      COLLECT_SLOT_MINUTES: "15"
     steps:
-      - uses: actions/checkout@v4
+      # Names the problem in the run summary without showing any secret.
+      - name: Check secrets
+        run: |
+          ok=1
+          [ -n "$MAPBOX_ACCESS_TOKEN" ] || { echo "::error::Secret MAPBOX_ACCESS_TOKEN is missing or misspelled"; ok=0; }
+          [ -n "$DATABASE_URL" ] || { echo "::error::Secret DATABASE_URL is missing or misspelled"; ok=0; }
+          case "$MAPBOX_ACCESS_TOKEN" in ""|pk.*) ;; *) echo "::error::MAPBOX_ACCESS_TOKEN must start with pk. (no quotes, no spaces)"; ok=0;; esac
+          case "$DATABASE_URL" in ""|postgresql://*|postgres://*) ;; *) echo "::error::DATABASE_URL must start with postgresql:// (no quotes, no spaces)"; ok=0;; esac
+          case "$DATABASE_URL" in *-pooler.*) echo "::warning::DATABASE_URL uses the pooled host; the direct one (without -pooler) is preferred";; esac
+          [ "$ok" = 1 ]
 
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -27,8 +42,12 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Collect one 15-minute slot
-        env:
-          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          COLLECT_SLOT_MINUTES: "15"
-        run: python -W ignore src/collection/mapbox_collector.py --collect
+        run: |
+          set -o pipefail
+          if ! python -W ignore src/collection/mapbox_collector.py --collect 2>&1 | tee run.log; then
+            echo "::error::$(grep -v '^\s*$' run.log | tail -n 3 | tr '\n' ' ')"
+            exit 1
+          fi
+          tail -n 2 run.log | grep -q 'nothing to do' \
+            && echo "::notice::$(tail -n 1 run.log)" \
+            || echo "::notice::$(grep -E 'Inserted|Errors' run.log | tr '\n' ' ')"
