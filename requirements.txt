@@ -1,0 +1,5 @@
+psycopg[binary]==3.3.9
+python-dotenv==1.2.4
+pyproj==3.7.2
+requests==2.34.2
+shapely==2.2.0
