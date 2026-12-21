@@ -18,7 +18,7 @@ jobs:
     env:
       MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      COLLECT_SLOT_MINUTES: "15"
+      COLLECT_SLOT_MINUTES: "60"
     steps:
       # Names the problem in the run summary without showing any secret.
       - name: Check secrets
